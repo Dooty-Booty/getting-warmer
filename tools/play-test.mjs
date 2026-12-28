@@ -1,0 +1,38 @@
+// Plays real games between separate browsers through the real relays.
+import {createRequire} from 'module';import {execSync} from 'child_process';import path from 'path';
+const {chromium}=createRequire(path.join(execSync('npm root -g').toString().trim(),'x.js'))('playwright');
+const out=process.argv[2],URL=process.argv[3]||'http://localhost:5178/';
+const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const mk=async(o)=>{const p=await(await b.newContext(o)).newPage();p.on('pageerror',e=>console.log('PAGEERR',e.message));p.on('console',m=>m.type()==='error'&&console.log('CONSOLE',m.text()));return p};
+const T0=Date.now(),log=(...a)=>console.log(((Date.now()-T0)/1000).toFixed(1),...a);
+const ok=(c,t)=>log(c?'PASS':'FAIL',t);
+const A=await mk({viewport:{width:1280,height:800}}),B=await mk({viewport:{width:390,height:800},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+const view=(p,v,t=20000)=>p.waitForSelector(`body[data-view=${v}]`,{timeout:t}).then(()=>true,()=>false);
+const guess=async(p,t)=>{await p.fill('#q',t);await p.press('#q','Enter')};
+const seen=(p,t,ms=9000)=>p.waitForFunction(t=>document.querySelector('#side').textContent.includes(t),t,{timeout:ms}).then(()=>true,()=>false);
+await A.goto(URL);await A.waitForSelector('#name');await A.waitForTimeout(1500);await A.screenshot({path:out+'/1home.png'});
+await A.fill('#name','Yoni');await A.click('#enter button');await view(A,'lobby');
+const code=await A.textContent('.code');log('room',code);
+await B.goto(URL+'#'+code);await B.waitForSelector('#name');await B.waitForTimeout(800);await B.screenshot({path:out+'/2join.png'});
+await B.fill('#name','Sam <b>');await B.tap('#enter button');
+ok(await view(B,'lobby'),'friend joins');ok(await seen(A,'Sam <b>'),'host sees friend, name escaped');
+await A.click('[data-set=pick][data-v=player]');await B.waitForSelector('[data-v=player][aria-pressed=true]');await A.screenshot({path:out+'/3lobby.png'});
+await A.click('#start');ok(await view(B,'pick'),'host is picker');
+await A.fill('#q','nepl');ok((await A.textContent('#sugg')).startsWith('Nepal'),'typo finds Nepal');await A.waitForTimeout(500);await A.screenshot({path:out+'/4pick.png'});await A.press('#q','Enter');
+ok(await view(B,'play'),'play starts');
+await guess(B,'Brazil');ok(await seen(A,'Brazil'),'guess syncs');
+await guess(B,'Mongolia');await seen(B,'Mongolia');await guess(B,'russia');await seen(B,'Russia');await guess(B,'India');ok(await seen(B,'Neighbour'),'India neighbours Nepal');
+await B.waitForTimeout(2500);await B.screenshot({path:out+'/5phone.png'});await A.screenshot({path:out+'/6desk.png'});
+await guess(B,'India');ok((await B.textContent('#toast')).includes('already'),'repeat blocked');
+await guess(B,'Nepal');ok(await view(A,'end'),'round ends');ok(await seen(A,'Sam <b> found it on guess 5'),'winner shown');
+await A.waitForTimeout(1800);await A.screenshot({path:out+'/7end.png'});await B.screenshot({path:out+'/8endphone.png'});
+// turns + random
+await A.click('[data-set=pick][data-v=random]');await A.click('[data-set=turns][data-v=true]');await B.waitForSelector('[data-v=true][aria-pressed=true]');await B.tap('#start');
+ok(await view(A,'play')&&await view(B,'play'),'friend can start next round');await A.waitForTimeout(600);
+const at=await A.isEnabled('#go'),bt=await B.isEnabled('#go');ok(at!==bt,'exactly one player has the turn');
+const [x,y]=at?[A,B]:[B,A];await guess(x,'France');await seen(y,'France');await y.waitForTimeout(300);ok(await y.isEnabled('#go')&&!await x.isEnabled('#go'),'turn passes');
+await B.reload();ok(await view(B,'play')&&await seen(B,'France'),'refresh returns to the game');
+await A.close();log('host closed its tab');
+ok(await seen(B,'away',32000),'friend takes over as host');
+await guess(B,'Spain');ok(await seen(B,'Spain'),'game goes on without the first host');
+await b.close();
