@@ -46,7 +46,7 @@ header,#bar,#status,#side,#tag{position:relative;z-index:2}#bar{z-index:3}
 .players span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .players i{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:14px;color:#fff}
 .players small{font-size:13px;font-weight:400;color:var(--soft);white-space:nowrap}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#efe8ec;border-radius:var(--r);padding:4px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;background:#efe8ec;border-radius:var(--r);padding:4px}
 .seg button{background:none;color:var(--ink);padding:4px 8px;min-height:44px;border-radius:10px;font-size:15px;line-height:1.2}
 .seg button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px #0003}.seg button:disabled{opacity:1}
 .guesses li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
