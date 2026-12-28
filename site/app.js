@@ -44,7 +44,12 @@ function kickoff(){
 function begin(){S.lead=S.win||(S.starter?after(S.starter,()=>true):null);S.g=[];S.win=null;S.rd++;S.turn=null;S.sec=null;
   if(S.set.pick==='player'&&live().length>1){S.picker=S.lastPick?after(S.lastPick,()=>true):S.host;S.lastPick=S.picker;S.ph='pick'}
   else{S.picker=null;S.sec=hide(fresh());S.ph='play';kickoff()}}
-function fresh(){const old=S.used||[];let c;do c=Math.floor(Math.random()*N);while(old.includes(c));S.used=[...old,c].slice(-60);return c}
+// Random picks: every country is equally likely, except the last 10, which have to wait.
+// Each device remembers those 10, so a new room does not start by repeating them.
+const REST=10, played=()=>[].concat(S?.used||store(localStorage,'used')||[]).filter(c=>Number.isInteger(c)&&c>=0&&c<N).slice(-REST);
+function fresh(){
+  const old=played(), deck=C.map((_,i)=>i).filter(i=>!old.includes(i)), c=deck[Math.floor(Math.random()*deck.length)];
+  S.used=[...old,c].slice(-REST); store(localStorage,'used',S.used); return c}
 function rule(from,m){
   if(!P(from))return;
   const ok=Number.isInteger(m.c)&&m.c>=0&&m.c<N;
@@ -78,7 +83,7 @@ function onMessage(m){
     const changed=!S||S.v!==m.s.v||S.e!==m.s.e; heardHost=Date.now(); leftUntil=Date.now()+(m.left||0)*1000;
     S=m.s; if(isHost()){deadline=leftUntil;for(const p of S.players)seen[p.id]=Date.now()}
     if(!P(me)?.on&&!isHost())net.send({t:'hi',from:me,n:name});
-    if(changed)render();
+    if(changed){store(localStorage,'used',played());render()}
   }else if(m.t==='full'&&m.to===me&&S&&m.from===S.host&&!P(me)?.on){const c=code;leave();toast(`Room ${c} is full. Up to ${MAX} people can play.`);
   }else if(isHost()){
     if(m.t==='hi')hello(m.from,m.n);
