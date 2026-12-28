@@ -1,11 +1,11 @@
-import {connect} from './net.js';
-import {makeGlobe} from './globe.js';
+import {connect} from './net.js?v=3';
+import {makeGlobe} from './globe.js?v=3';
 const $=id=>document.getElementById(id), body=document.body, side=$('side'), q=$('q');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const store=(s,k,v)=>{try{if(v===undefined)return JSON.parse(s.getItem(k));s.setItem(k,JSON.stringify(v))}catch{return null}};
 const rid=()=>[...crypto.getRandomValues(new Uint8Array(6))].map(x=>x.toString(36).padStart(2,'0')).join('');
 
-const world=await fetch('data/world.json').then(r=>r.json()).catch(()=>null);
+const world=await fetch('data/world.json?v=3').then(r=>r.json()).catch(()=>null);
 if(!world){$('status').textContent='Could not load the map. Check your connection and refresh.';throw Error('no map')}
 const C=world.countries, N=C.length, KM=new Uint16Array(Uint8Array.from(atob(world.km),c=>c.charCodeAt()).buffer);
 const flag=c=>`<img class="f" src="flags/${C[c].a}.svg" alt="">`;
@@ -78,9 +78,11 @@ function onMessage(m){
   }
 }
 const act=m=>{if(isHost())rule(me,m);else if(!online)toast('Reconnecting. Try again in a second.');else net.send({...m,t:'act',from:me})};
-let hiAt=0;
+let hiAt=0, tick=Date.now(), hidAt=0;
+function woke(){heardHost=Date.now();hiAt=0;for(const k in seen)seen[k]=Date.now();net?.wake()}
 setInterval(()=>{
-  if(!net)return; const now=Date.now();
+  const now=Date.now(), slept=now-tick>8000; tick=now;
+  if(!net)return; if(slept)woke();
   if(isHost()){
     seen[me]=now;
     for(const p of live())if(p.id!==me&&now-(seen[p.id]||0)>20000)gone(p.id);
@@ -93,19 +95,20 @@ setInterval(()=>{
       if(rank>=0&&now-heardHost>13000+rank*5000){const old=S.host;S.e++;S.host=me;deadline=now+TURN*1000;for(const p of S.players)seen[p.id]=now;gone(old);push()}
     }
     // an emailed link always works: if nobody is there yet, the first to open it opens the room
-    if(!S&&viaLink&&online&&now-heardHost>7000){S=newRoom();push();render()}
+    if(!S&&viaLink&&online&&now-heardHost>7000){S=newRoom(0);push();render()}
     else if(!S&&now-joinedAt>(viaLink&&online?30000:14000)){const c=code;leave();toast(online?`Nobody is in room ${c}. Check the code or make a new room.`:'Could not reach the game servers. Check your internet or try another Wi-Fi.')}
   }
   clock();
 },1000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){heardHost=Date.now();hiAt=0}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hidAt=Date.now();else if(Date.now()-hidAt>10000){tick=Date.now();woke()}});
 
-const newRoom=()=>({e:1,v:1,host:me,ph:'lobby',rd:0,set:{pick:'random',turns:false},players:[{id:me,n:name,k:COLORS[0],pts:0,on:true}],g:[],picker:null,turn:null,sec:null,win:null});
+// A room made with the button outranks one opened from a link, so when both exist the original wins.
+const newRoom=e=>({e,v:1,host:me,ph:'lobby',rd:0,set:{pick:'random',turns:false},players:[{id:me,n:name,k:COLORS[0],pts:0,on:true}],g:[],picker:null,turn:null,sec:null,win:null});
 let viaLink=false;
 async function enter(c,create,link){
-  code=c; joinedAt=heardHost=Date.now(); online=0; seen={}; hiAt=0; shown=null; store(localStorage,'name',name); history.replaceState(null,'','#'+c);
+  code=c; joinedAt=heardHost=Date.now(); online=0; seen={}; hiAt=0; shown=null; store(localStorage,'name',name); history.replaceState(null,'','?room='+c);
   const saved=store(sessionStorage,'room'); S=saved&&saved.code===c?saved.S:null;
-  viaLink=!!link; if(create)S=newRoom();
+  viaLink=!!link; if(create)S=newRoom(100);
   if(isHost()){deadline=Date.now()+TURN*1000;for(const p of S.players)seen[p.id]=Date.now()}
   render(); net=await connect(c,onMessage,n=>{const was=online;online=n;if(n&&!was){heardHost=Date.now();if(isHost())push();else{hiAt=Date.now();net?.send({t:'hi',from:me,n:name})}}clock()});
 }
@@ -178,33 +181,35 @@ function clock(){
     if(S.ph==='play'){
       if(S.turn)t=(S.turn===me?'Your turn':nm(S.turn)+'’s turn')+` (${s}s). ${warm}`;
       else t=warm||(S.picker===me?'They’re guessing now.':'The secret country is set. Go!');
-    }else if(S.ph==='lobby')t=live().length>1?`${live().length} players here`:'Send the invite, or start on your own';
+    }else if(S.ph==='lobby')t=live().length>1?`${live().length} players here`:'Waiting for friends. Keep this page open.';
   }
   if($('status').textContent!==t)$('status').textContent=t;
   $('go').disabled=!!(S&&S.ph==='play'&&S.turn&&S.turn!==me);
 }
+const urlCode=()=>(new URLSearchParams(location.search).get('room')||location.hash.slice(1)).trim().toUpperCase();
 function home(){
-  const inv=location.hash.slice(1).toUpperCase(), ok=/^[A-Z]{5}$/.test(inv);
+  const inv=urlCode(), ok=/^[A-Z]{5}$/.test(inv);
   globe.paint([],false);globe.label(null);body.style.setProperty('--bg','#c4e3f5');warm='';
   side.innerHTML=`<h2>${ok?'You’re invited to room '+inv:'Find the secret country with your friends'}</h2><p class="soft">Guess a country. The closer it is, the redder it gets.</p>
   <form id="enter"><label>Your name<input id="name" type="text" maxlength="16" autocomplete="nickname" value="${esc(name)}"></label><button name="b" value="${ok?'join':'make'}">${ok?'Join the game':'Make a room'}</button></form>
-  <form id="byCode" class="or"><input id="code" type="text" maxlength="5" aria-label="Room code" placeholder="Room code" autocomplete="off"><button>Join</button></form>`;
+  <form id="byCode" class="or"><p>${ok?'Have a different code?':'Joining a friend? Type their room code, don’t make a new room.'}</p><input id="code" type="text" maxlength="5" aria-label="Room code" placeholder="Room code" autocomplete="off"><button>Join</button></form>`;
 }
 addEventListener('hashchange',()=>{if(!code)render()});
 const getName=()=>{name=$('name').value.trim().slice(0,16);if(!name){toast('Type your name first.');$('name').focus()}return name};
 side.addEventListener('submit',e=>{
-  e.preventDefault(); if(!getName())return; const inv=location.hash.slice(1).toUpperCase();
+  e.preventDefault(); if(!getName())return; const inv=urlCode();
   if(e.target.id==='byCode'){const c=$('code').value.trim().toUpperCase();if(!/^[A-Z]{5}$/.test(c))return toast('Room codes are 5 letters.');enter(c)}
   else if(/^[A-Z]{5}$/.test(inv))enter(inv,false,true);
   else enter([...crypto.getRandomValues(new Uint8Array(5))].map(x=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[x%24]).join(''),true);
 });
+const link=()=>location.origin+location.pathname+'?room='+code;
 function mail(){ // phones open their mail app; computers open a ready-written Gmail message
-  const su=encodeURIComponent('Play Getting Warmer with me'), t=encodeURIComponent(`Come guess the secret country with me!\n\nOpen this link, type your name and press Join the game:\n${location.origin+location.pathname}#${code}\n\nNothing to install and no account needed.`);
+  const su=encodeURIComponent('Play Getting Warmer with me'), t=encodeURIComponent(`Come guess the secret country with me!\n\nOpen this link, type your name and press Join the game:\n${link()}\n\nIf it asks for a room code, type ${code}.\nNothing to install and no account needed.`);
   if(matchMedia('(pointer:coarse)').matches)location.href=`mailto:?subject=${su}&body=${t}`;
   else if(!open(`https://mail.google.com/mail/?view=cm&fs=1&su=${su}&body=${t}`,'_blank'))toast('Your browser blocked the email window. Use Share link instead.');
 }
 async function invite(){
-  const url=location.origin+location.pathname+'#'+code;
+  const url=link();
   if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:'Getting Warmer',text:'Play with me. Room '+code,url})}catch{}return}
   try{await navigator.clipboard.writeText(url);toast('Invite link copied. Send it to your friends.')}catch{toast('Share this link: '+url)}
 }
@@ -259,4 +264,4 @@ globe.onTap=c=>{
 };
 
 const back=store(sessionStorage,'room'); // a refresh drops you back in your room
-if(back&&name&&back.code===location.hash.slice(1))enter(back.code);else render();
+if(back&&name&&back.code===urlCode())enter(back.code);else render();

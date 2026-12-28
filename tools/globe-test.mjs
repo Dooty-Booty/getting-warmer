@@ -19,5 +19,5 @@ const link=async()=>{const c=[...Array(5)].map(()=>'ABCDEFGH'[Math.random()*8|0]
  for(const p of ps)console.log(await p.waitForFunction(()=>document.querySelectorAll('.players li').length===2,null,{timeout:30000}).then(()=>'PASS both in empty-link room',()=>'FAIL link room'));
  await ps[0].screenshot({path:out+'/g3.png'});
  await ps[0].context().route('**mail.google.com/**',r=>r.fulfill({body:'ok'}));
- const [m]=await Promise.all([ps[0].context().waitForEvent('page'),ps[0].click('#mail')]);const u=decodeURIComponent(m.url());console.log(u.includes('#'+c)?'PASS email has link':'FAIL email '+u)};
+ const [m]=await Promise.all([ps[0].context().waitForEvent('page'),ps[0].click('#mail')]);const u=decodeURIComponent(m.url());console.log(u.includes('?room='+c)?'PASS email has link':'FAIL email '+u)};
 await Promise.all([bad(),solo(),link()]);await b.close();

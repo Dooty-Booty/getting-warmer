@@ -35,6 +35,7 @@ header,#bar,#status,#side,#tag{position:relative;z-index:2}#bar{z-index:3}
 #side h2{font-size:32px;font-weight:800;line-height:1.08;letter-spacing:-.025em;overflow-wrap:break-word}
 #side h3{font-size:16px;margin:0 0 8px}
 #side form{display:grid;gap:12px}label{font-weight:600;display:grid;gap:6px}
+.or p{grid-column:1/-1;font-weight:600}
 .or{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;border-top:1px solid var(--line);padding-top:16px}
 #code{text-transform:uppercase}
 .soft{color:var(--soft);font-size:15px}
